@@ -37,3 +37,18 @@
 .approval-controls select{background:#0d1013;border:1px solid #45403a;border-radius:5px;color:#ddd;padding:7px;font-size:9px;max-width:140px}
 .approval-controls .gold-btn{white-space:nowrap;padding:8px 10px;font-size:9px}
 .user-table{min-width:850px}
+
+/* DPR Management */
+.dpr-form{margin-bottom:20px}.dpr-fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
+.dpr-fields label{display:block;color:#b7b8b7;font-size:10px;margin:10px 0}
+.dpr-fields input,.dpr-fields select,.dpr-fields textarea{display:block;width:100%;margin-top:7px;background:#0d1013;border:1px solid #34383b;border-radius:6px;padding:10px;color:#eee;outline:none;font-size:11px;min-width:0}
+.dpr-fields textarea{min-height:38px;resize:vertical}.dpr-fields input[readonly]{color:#d8b66b;background:#211b11}
+.dpr-fields input:focus,.dpr-fields select:focus,.dpr-fields textarea:focus{border-color:#b18b48}
+.dpr-fields select option,.dpr-toolbar select option{background:#171a1e}
+.dpr-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 0 12px}
+.dpr-toolbar label{display:flex;align-items:center;gap:9px;color:#b5a17a;font-size:10px}
+.dpr-toolbar select{background:#15191d;border:1px solid #34383b;border-radius:6px;color:#ddd;padding:8px;font-size:10px}
+.dpr-summary{display:flex;gap:8px;flex-wrap:wrap}.dpr-summary span{padding:7px 10px;border:1px solid #37332a;border-radius:5px;background:#1c1a15;color:#d7bd83;font-size:9px}
+.dpr-table{min-width:1450px}.dpr-actions{display:flex;gap:5px;flex-wrap:wrap}.dpr-actions button{border:1px solid #5a482b;background:#211b11;color:#d9bb78;border-radius:4px;padding:5px 7px;font-size:9px;white-space:nowrap}.dpr-actions button:hover{background:#3a2c17}
+@media(max-width:720px){.dpr-fields{grid-template-columns:1fr 1fr}.dpr-toolbar{align-items:flex-start;flex-direction:column}.dpr-summary{gap:5px}}
+@media(max-width:440px){.dpr-fields{grid-template-columns:1fr}}
