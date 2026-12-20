@@ -47,7 +47,6 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const fullName = String(body.full_name ?? "").trim();
     const email = String(body.email ?? "").trim().toLowerCase();
-    const employeeCode = String(body.employee_code ?? "").trim();
     const phone = String(body.phone ?? "").trim();
     const projectId = String(body.project_id ?? "").trim();
     const role = String(body.role ?? "engineer").trim();
@@ -64,7 +63,7 @@ Deno.serve(async (req: Request) => {
     if (inviteError || !invited.user) return json({ error: inviteError?.message ?? "Could not send invitation email." }, 400);
 
     const newUserId = invited.user.id;
-    const { error: profileError } = await admin.from("profiles").insert({
+    const { error: profileError } = await admin.from("profiles").upsert({
       id: newUserId, full_name: fullName, employee_code: employeeCode || null,
       phone: phone || null, is_active: true, global_role: "user",
     });
@@ -83,7 +82,7 @@ Deno.serve(async (req: Request) => {
     await admin.from("audit_logs").insert({
       project_id: projectId, actor_id: actorId, action: "user_invited",
       module_key: "user_management", record_table: "profiles", record_id: newUserId,
-      details: { email, full_name: fullName, project_role: role, employee_code: employeeCode || null },
+      details: { email, full_name: fullName, project_role: role },
     });
     return json({ success: true, user_id: newUserId, email, role }, 201);
   } catch (error) {
