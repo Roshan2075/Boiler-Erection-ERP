@@ -68,7 +68,7 @@ function App() {
 
   async function loadWorkspace(user) {
     setLoading(true); setError('')
-    const [p, pr, ap] = await Promise.all([
+    const [p, pr, ap, us] = await Promise.all([
       supabase.from('profiles').select('id,full_name,global_role,is_active').eq('id', user.id).single(),
       supabase.from('projects').select('id,project_code,name,client_name,site_location,capacity_mw,status,planned_end_date').order('created_at', { ascending: false }),
       supabase.from('approval_requests').select('id,module_key,status,submitted_at,project_id').in('status', ['pending','under_review']).order('submitted_at', { ascending: false }).limit(8),
