@@ -81,10 +81,8 @@ function Login({ onLogin }) {
   </form></div>
 }
 
-let sessionUserId = null
 
-
-function DPRModule({ projectId, projects, profile }) {
+function DPRModule({ projectId, projects, profile, userId }) {
   const [rows, setRows] = useState([])
   const [loadingRows, setLoadingRows] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -117,7 +115,7 @@ function DPRModule({ projectId, projects, profile }) {
     e.preventDefault()
     if (!projectId || projectId === 'all') return setError('Pehle ek project select karein.')
     setSaving(true); setError(''); setNotice('')
-    const payload = { project_id: projectId, ...form, quantity: Number(form.quantity || 0), unit_weight: Number(form.unit_weight || 0), pre_assembly: Number(form.pre_assembly || 0), placement: Number(form.placement || 0), alignment: Number(form.alignment || 0), bolting: Number(form.bolting || 0), created_by: sessionUserId }
+    const payload = { project_id: projectId, ...form, quantity: Number(form.quantity || 0), unit_weight: Number(form.unit_weight || 0), pre_assembly: Number(form.pre_assembly || 0), placement: Number(form.placement || 0), alignment: Number(form.alignment || 0), bolting: Number(form.bolting || 0), created_by: userId }
     delete payload.total_weight
     let result
     if (editing) result = await supabase.from('dpr_entries').update(payload).eq('id', editing)
@@ -166,7 +164,6 @@ function DPRModule({ projectId, projects, profile }) {
 
 function App() {
   const [sessionUser, setSessionUser] = useState(null)
-  sessionUserId = sessionUser?.id || null
   const [profile, setProfile] = useState(null)
   const [projects, setProjects] = useState([])
   const [approvals, setApprovals] = useState([])
@@ -287,7 +284,7 @@ function App() {
     <main className="main">
       <header className="topbar"><div className="top-left"><button className="menu-btn" onClick={()=>setSidebarOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div></div><div className="top-actions"><label className="searchbox"><Search size={16}/><input placeholder="Search projects…" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="profile"><span className="avatar">{(profile.full_name || 'A').slice(0,1).toUpperCase()}</span><span className="profile-copy"><b>{profile.full_name}</b><small>{profile.global_role === 'super_admin' ? 'Super Admin' : 'Employee'}</small></span><button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={17}/></button></div></div></header>
       <div className="content">
-        {active === 'DPR Management' ? <DPRModule projectId={projectId} projects={projects} profile={profile}/> : active === 'Admin & User Management' && profile.global_role === 'super_admin' ? <>
+        {active === 'DPR Management' ? <DPRModule projectId={projectId} projects={projects} profile={profile} userId={sessionUser.id}/> : active === 'Admin & User Management' && profile.global_role === 'super_admin' ? <>
           {userNotice && <div className="user-success"><CheckCircle2 size={16}/>{userNotice}</div>}
           <div className="welcome-row"><div><div className="eyebrow"><span/> ADMINISTRATION</div><h1>User Management</h1><p className="subheading">Review self-registered employees, approve them and assign project access.</p></div><div className="welcome-actions"><button className="gold-btn" onClick={()=>{setUserError('');setUserNotice('');setShowUserCreate(true)}}><Plus size={16}/> New User</button></div></div>
           {userError && <div className="form-error">{userError}</div>}
