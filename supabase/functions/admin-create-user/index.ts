@@ -30,7 +30,7 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SECRET_KEY") ?? secretFromMap;
     if (!url || !serviceKey) return json({ error: "Server auth configuration is missing." }, 500);
 
-    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
     if (!token) return json({ error: "Authentication required." }, 401);
     const admin = createClient(url, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false },
@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
     const projectId = String(body.project_id ?? "").trim();
     const role = String(body.role ?? "engineer").trim();
     if (!fullName || !email || !projectId) return json({ error: "Name, email and project are required." }, 400);
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
     if (!["admin", "engineer", "viewer"].includes(role)) return json({ error: "Invalid project role." }, 400);
 
     const { data: project, error: projectError } = await admin.from("projects")
