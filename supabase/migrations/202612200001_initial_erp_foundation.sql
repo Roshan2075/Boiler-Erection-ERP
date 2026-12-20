@@ -131,7 +131,9 @@ create policy project_members_insert_admin on public.project_members for insert 
 create policy project_members_update_admin on public.project_members for update to authenticated using ((select private.has_project_role(project_id,array['admin']))) with check ((select private.has_project_role(project_id,array['admin'])));
 
 create policy departments_read_member on public.project_departments for select to authenticated using ((select private.is_project_member(project_id)));
-create policy departments_manage_admin on public.project_departments for all to authenticated using ((select private.has_project_role(project_id,array['admin']))) with check ((select private.has_project_role(project_id,array['admin'])));
+create policy departments_insert_admin on public.project_departments for insert to authenticated with check ((select private.has_project_role(project_id,array['admin'])));
+create policy departments_update_admin on public.project_departments for update to authenticated using ((select private.has_project_role(project_id,array['admin']))) with check ((select private.has_project_role(project_id,array['admin'])));
+create policy departments_delete_admin on public.project_departments for delete to authenticated using ((select private.has_project_role(project_id,array['admin'])));
 
 create policy approvals_read_project on public.approval_requests for select to authenticated using ((select private.is_project_member(project_id)));
 create policy approvals_submit_member on public.approval_requests for insert to authenticated with check (submitted_by=(select auth.uid()) and (select private.is_project_member(project_id)));
