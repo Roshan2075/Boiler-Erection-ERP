@@ -15,6 +15,7 @@ const navGroups = [
 const departments = ['Structure', 'Pressure Part', 'Non Pressure Part', 'Rotary Part', 'Bunker', 'LP Piping', 'Trim Piping']
 
 function Login({ onLogin }) {
+  const [loginType, setLoginType] = useState('employee')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -22,19 +23,33 @@ function Login({ onLogin }) {
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError('')
     const { data, error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    if (authError) { setBusy(false); return setError('Login ID ya password sahi nahi hai.') }
+    const { data: profile, error: profileError } = await supabase.from('profiles').select('global_role,is_active').eq('id', data.user.id).single()
+    if (profileError || !profile || !profile.is_active) {
+      await supabase.auth.signOut(); setBusy(false)
+      return setError('Account active nahi hai. Administrator se sampark karein.')
+    }
+    if (loginType === 'admin' && profile.global_role !== 'super_admin') {
+      await supabase.auth.signOut(); setBusy(false)
+      return setError('Yeh Admin account nahi hai. Employee Login chunein.')
+    }
+    if (loginType === 'employee' && profile.global_role === 'super_admin') {
+      await supabase.auth.signOut(); setBusy(false)
+      return setError('Admin account ke liye Admin Login chunein.')
+    }
     setBusy(false)
-    if (authError) return setError(authError.message)
     onLogin(data.user)
   }
   return <div className="login-screen"><form className="login-card" onSubmit={submit}>
     <div className="login-brand"><span><Blocks size={26}/></span><div><b>PE ERECTORS</b><small>BOILER ERECTION ERP</small></div></div>
-    <div className="login-kicker">SECURE PROJECT WORKSPACE</div><h1>Welcome back</h1><p>Sign in with your company account to continue.</p>
-    <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com"/></label>
+    <div className="login-kicker">SECURE PROJECT WORKSPACE</div><h1>Welcome back</h1><p>Apne account se login karein.</p>
+    <div className="login-type-switch"><button type="button" className={loginType==='admin'?'selected':''} onClick={()=>{setLoginType('admin');setError('')}}>Admin Login</button><button type="button" className={loginType==='employee'?'selected':''} onClick={()=>{setLoginType('employee');setError('')}}>New User / Employee Login</button></div>
+    <label>Login ID (Email)<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com"/></label>
     <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password"/></label>
     {error && <div className="form-error">{error}</div>}
     {!isSupabaseConfigured && <div className="form-error">Supabase connection is not configured. Add the publishable key in deployment environment.</div>}
-    <button className="gold-btn login-submit" disabled={busy || !isSupabaseConfigured}>{busy ? 'Signing in…' : 'Sign in securely'}</button>
-    <small className="login-foot"><ShieldCheck size={13}/> Access is controlled by assigned company roles.</small>
+    <button className="gold-btn login-submit" disabled={busy || !isSupabaseConfigured}>{busy ? 'Signing in…' : loginType==='admin' ? 'Admin Sign In' : 'Employee Sign In'}</button>
+    <small className="login-foot"><ShieldCheck size={13}/> Employee login ID aur password Admin invite ke baad milega.</small>
   </form></div>
 }
 
