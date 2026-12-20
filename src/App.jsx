@@ -103,10 +103,12 @@ function DPRModule({ projectId, projects, profile, userId }) {
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [department, setDepartment] = useState('all')
+  const [projectRole, setProjectRole] = useState('')
   const blank = () => ({ work_date: new Date().toLocaleDateString('en-CA'), department: 'Structure', pg: '', ma: '', du: '', description: '', quantity: '', unit_weight: '', pre_assembly: '0', placement: '0', alignment: '0', bolting: '0', remarks: '' })
   const [form, setForm] = useState(blank())
   const [editing, setEditing] = useState(null)
-  const isAdmin = profile.global_role === 'super_admin'
+  const isAdmin = profile.global_role === 'super_admin' || projectRole === 'admin'
+  useEffect(() => { let alive=true; async function role(){ if(!projectId || projectId==='all'){setProjectRole('');return} const {data}=await supabase.from('project_members').select('role').eq('project_id',projectId).eq('user_id',userId).maybeSingle(); if(alive)setProjectRole(data?.role||'') } role(); return ()=>{alive=false} },[projectId,userId])
   const activeProject = projects.find(p => p.id === projectId)
 
   async function loadRows() {
@@ -187,7 +189,9 @@ function OperationsModule({ label, projectId, projects, profile, userId }) {
  const [busy,setBusy] = useState(false)
  const [loading,setLoading] = useState(false)
  const [filter,setFilter] = useState('')
- const admin = profile.global_role==='super_admin'
+ const [projectRole,setProjectRole] = useState('')
+ const admin = profile.global_role==='super_admin' || projectRole==='admin'
+ useEffect(()=>{let alive=true;async function role(){if(!projectId||projectId==='all'){setProjectRole('');return}const {data}=await supabase.from('project_members').select('role').eq('project_id',projectId).eq('user_id',userId).maybeSingle();if(alive)setProjectRole(data?.role||'')}role();return()=>{alive=false}},[projectId,userId])
  const project = projects.find(p=>p.id===projectId)
  const isReport = label==='Reports & Analytics'
  async function load() {
