@@ -81,8 +81,92 @@ function Login({ onLogin }) {
   </form></div>
 }
 
+let sessionUserId = null
+
+
+function DPRModule({ projectId, projects, profile }) {
+  const [rows, setRows] = useState([])
+  const [loadingRows, setLoadingRows] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [department, setDepartment] = useState('all')
+  const blank = () => ({ work_date: new Date().toLocaleDateString('en-CA'), department: 'Structure', pg: '', ma: '', du: '', description: '', quantity: '', unit_weight: '', pre_assembly: '0', placement: '0', alignment: '0', bolting: '0', remarks: '' })
+  const [form, setForm] = useState(blank())
+  const [editing, setEditing] = useState(null)
+  const isAdmin = profile.global_role === 'super_admin'
+  const activeProject = projects.find(p => p.id === projectId)
+
+  async function loadRows() {
+    if (!projectId || projectId === 'all') { setRows([]); return }
+    setLoadingRows(true); setError('')
+    let q = supabase.from('dpr_entries').select('*').eq('project_id', projectId).order('work_date', { ascending: false }).limit(500)
+    if (department !== 'all') q = q.eq('department', department)
+    const { data, error: e } = await q
+    if (e) setError(e.message); else setRows(data || [])
+    setLoadingRows(false)
+  }
+  useEffect(() => { loadRows() }, [projectId, department])
+
+  function startEdit(row) {
+    setEditing(row.id)
+    setForm({ work_date: row.work_date, department: row.department, pg: row.pg, ma: row.ma, du: row.du, description: row.description, quantity: String(row.quantity), unit_weight: String(row.unit_weight), pre_assembly: String(row.pre_assembly), placement: String(row.placement), alignment: String(row.alignment), bolting: String(row.bolting), remarks: row.remarks || '' })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  async function save(e) {
+    e.preventDefault()
+    if (!projectId || projectId === 'all') return setError('Pehle ek project select karein.')
+    setSaving(true); setError(''); setNotice('')
+    const payload = { project_id: projectId, ...form, quantity: Number(form.quantity || 0), unit_weight: Number(form.unit_weight || 0), pre_assembly: Number(form.pre_assembly || 0), placement: Number(form.placement || 0), alignment: Number(form.alignment || 0), bolting: Number(form.bolting || 0), created_by: sessionUserId }
+    delete payload.total_weight
+    let result
+    if (editing) result = await supabase.from('dpr_entries').update(payload).eq('id', editing)
+    else result = await supabase.from('dpr_entries').insert(payload)
+    if (result.error) setError(result.error.message)
+    else { setNotice(editing ? 'DPR entry update ho gayi.' : 'DPR entry save ho gayi.'); setForm(blank()); setEditing(null); await loadRows() }
+    setSaving(false)
+  }
+  async function changeStatus(row, status) {
+    setError(''); setNotice('')
+    const { error: e } = await supabase.from('dpr_entries').update({ status }).eq('id', row.id)
+    if (e) setError(e.message); else { setNotice('DPR status update ho gaya.'); await loadRows() }
+  }
+  async function removeRow(row) {
+    if (!window.confirm('Is DPR entry ko delete karna hai?')) return
+    const { error: e } = await supabase.from('dpr_entries').delete().eq('id', row.id)
+    if (e) setError(e.message); else { setNotice('DPR entry delete ho gayi.'); await loadRows() }
+  }
+  const totalWeight = (Number(form.quantity || 0) * Number(form.unit_weight || 0)).toFixed(3)
+  const totalQty = rows.reduce((a, r) => a + Number(r.quantity || 0), 0)
+  const totalWt = rows.reduce((a, r) => a + Number(r.total_weight || 0), 0)
+  const field = (key, label, type='text', required=false) => <label>{label}{' *' && required}<input type={type} required={required} step={type==='number'?'0.001':undefined} min={type==='number'?'0':undefined} value={form[key]} onChange={e=>setForm({...form,[key]:e.target.value})}/></label>
+  return <div className="dpr-module">
+    <div className="welcome-row"><div><div className="eyebrow"><span/> CONSTRUCTION DAILY PROGRESS</div><h1>DPR Management</h1><p className="subheading">{activeProject ? activeProject.project_code+' · '+activeProject.name : 'Select a project to manage DPR entries.'}</p></div></div>
+    {notice && <div className="user-success"><CheckCircle2 size={16}/>{notice}</div>}
+    {error && <div className="form-error">{error}</div>}
+    {projectId === 'all' ? <div className="empty-state"><Building2 size={25}/><b>Project select karein</b><span>Upar project selector se ek project choose karein, tab DPR entry kar sakenge.</span></div> : <>
+      <form className="panel dpr-form" onSubmit={save}>
+        <div className="panel-head"><div><h2>{editing ? 'Edit DPR Entry' : 'Add Daily Progress Entry'}</h2><p>Example: PG 35 · MA 01 · DU 02 · Qty 10 × Unit Weight 125 kg = 1,250 kg</p></div><span className="count-pill">LIVE ENTRY</span></div>
+        <div className="form-grid dpr-fields">
+          {field('work_date','Work Date','date',true)}
+          <label>Department *<select required value={form.department} onChange={e=>setForm({...form,department:e.target.value})}>{departments.map(d=><option key={d}>{d}</option>)}</select></label>
+          {field('pg','PG','text',true)}{field('ma','MA','text',true)}{field('du','DU','text',true)}
+          {field('description','Description','text',true)}{field('quantity','Total Quantity','number',true)}{field('unit_weight','Unit Weight (kg)','number',true)}
+          <label>Total Weight (kg)<input readOnly value={totalWeight}/></label>
+          {field('pre_assembly','Pre-Assembly Qty','number')}{field('placement','Placement Qty','number')}{field('alignment','Alignment Qty','number')}{field('bolting','Bolting Qty','number')}
+          <label>Remarks<textarea value={form.remarks} onChange={e=>setForm({...form,remarks:e.target.value})}/></label>
+        </div>
+        <div className="modal-actions"><button type="button" className="cancel-btn" onClick={()=>{setForm(blank());setEditing(null)}}>Clear</button><button className="gold-btn" disabled={saving}>{saving?'Saving…':editing?'Update DPR':'Save DPR'}</button></div>
+      </form>
+      <div className="dpr-toolbar"><label>Department <select value={department} onChange={e=>setDepartment(e.target.value)}><option value="all">All Departments</option>{departments.map(d=><option key={d}>{d}</option>)}</select></label><div className="dpr-summary"><span>{rows.length} Entries</span><span>{totalQty.toLocaleString()} Qty</span><span>{totalWt.toLocaleString(undefined,{maximumFractionDigits:3})} kg</span></div></div>
+      <div className="user-table-wrap"><table className="user-table dpr-table"><thead><tr><th>Date</th><th>Department</th><th>PG/MA/DU</th><th>Description</th><th>Qty</th><th>Unit Wt.</th><th>Total Wt.</th><th>Pre-Assembly</th><th>Placement</th><th>Alignment</th><th>Bolting</th><th>Status</th><th>Actions</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{new Date(r.work_date+'T00:00:00').toLocaleDateString('en-GB')}</td><td>{r.department}</td><td>{r.pg}/{r.ma}/{r.du}</td><td>{r.description}<small>{r.remarks}</small></td><td>{Number(r.quantity).toLocaleString()}</td><td>{Number(r.unit_weight).toLocaleString()}</td><td><b>{Number(r.total_weight).toLocaleString()}</b></td><td>{r.pre_assembly}</td><td>{r.placement}</td><td>{r.alignment}</td><td>{r.bolting}</td><td><span className={r.status==='approved'?'user-active':'user-inactive'}>{r.status}</span></td><td><div className="dpr-actions">{(r.status==='draft'||r.status==='revision_required') && <button onClick={()=>startEdit(r)}>Edit</button>}{r.status==='draft' && <button onClick={()=>changeStatus(r,'submitted')}>Submit</button>}{isAdmin && r.status==='submitted' && <><button onClick={()=>changeStatus(r,'approved')}>Approve</button><button onClick={()=>changeStatus(r,'revision_required')}>Return</button></>}{isAdmin && <button onClick={()=>removeRow(r)}>Delete</button>}</div></td></tr>)}</tbody></table>{loadingRows ? <div className="empty-inline">Loading DPR records…</div> : rows.length===0 ? <div className="empty-inline">Is project / department ke liye abhi DPR entry nahi hai.</div> : null}</div>
+    </>}
+  </div>
+}
+
 function App() {
   const [sessionUser, setSessionUser] = useState(null)
+  sessionUserId = sessionUser?.id || null
   const [profile, setProfile] = useState(null)
   const [projects, setProjects] = useState([])
   const [approvals, setApprovals] = useState([])
@@ -203,7 +287,7 @@ function App() {
     <main className="main">
       <header className="topbar"><div className="top-left"><button className="menu-btn" onClick={()=>setSidebarOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div></div><div className="top-actions"><label className="searchbox"><Search size={16}/><input placeholder="Search projects…" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="profile"><span className="avatar">{(profile.full_name || 'A').slice(0,1).toUpperCase()}</span><span className="profile-copy"><b>{profile.full_name}</b><small>{profile.global_role === 'super_admin' ? 'Super Admin' : 'Employee'}</small></span><button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={17}/></button></div></div></header>
       <div className="content">
-        {active === 'Admin & User Management' && profile.global_role === 'super_admin' ? <>
+        {active === 'DPR Management' ? <DPRModule projectId={projectId} projects={projects} profile={profile}/> : active === 'Admin & User Management' && profile.global_role === 'super_admin' ? <>
           {userNotice && <div className="user-success"><CheckCircle2 size={16}/>{userNotice}</div>}
           <div className="welcome-row"><div><div className="eyebrow"><span/> ADMINISTRATION</div><h1>User Management</h1><p className="subheading">Review self-registered employees, approve them and assign project access.</p></div><div className="welcome-actions"><button className="gold-btn" onClick={()=>{setUserError('');setUserNotice('');setShowUserCreate(true)}}><Plus size={16}/> New User</button></div></div>
           {userError && <div className="form-error">{userError}</div>}
