@@ -30,3 +30,10 @@
 .modal-hint{font-size:10px;color:#d2b16d;margin:12px 0 0}
 
 .login-type-switch{display:grid;grid-template-columns:1fr 1.35fr;gap:7px;margin:18px 0 16px;padding:4px;background:#12161a;border:1px solid #2b3034;border-radius:8px}.login-type-switch button{border:1px solid transparent;border-radius:6px;background:transparent;color:#9b9ea0;padding:10px 8px;font-size:10px;font-weight:700}.login-type-switch button.selected{background:#302719;border-color:#8d713e;color:#e6c77f}
+
+.auth-mode-btn{display:block;width:100%;margin-top:13px;background:transparent;border:1px solid #55452b;border-radius:6px;color:#d7b56e;padding:10px;font-size:10px;font-weight:700}
+.auth-mode-btn:hover{background:#211b11}
+.approval-controls{display:flex;align-items:center;gap:6px;min-width:300px}
+.approval-controls select{background:#0d1013;border:1px solid #45403a;border-radius:5px;color:#ddd;padding:7px;font-size:9px;max-width:140px}
+.approval-controls .gold-btn{white-space:nowrap;padding:8px 10px;font-size:9px}
+.user-table{min-width:850px}
