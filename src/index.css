@@ -28,3 +28,5 @@
 .project-modal select:focus{border-color:#b18b48}
 .project-modal select option{background:#171a1e}
 .modal-hint{font-size:10px;color:#d2b16d;margin:12px 0 0}
+
+.login-type-switch{display:grid;grid-template-columns:1fr 1.35fr;gap:7px;margin:18px 0 16px;padding:4px;background:#12161a;border:1px solid #2b3034;border-radius:8px}.login-type-switch button{border:1px solid transparent;border-radius:6px;background:transparent;color:#9b9ea0;padding:10px 8px;font-size:10px;font-weight:700}.login-type-switch button.selected{background:#302719;border-color:#8d713e;color:#e6c77f}
