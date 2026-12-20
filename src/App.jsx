@@ -172,14 +172,11 @@ function App() {
     if (!assignment.project_id) { setUserError('Pehle project create karein, phir employee approve karein.'); return }
     setUserError(''); setUserNotice('')
     try {
-      const { data: existing, error: lookupError } = await supabase.from('project_members').select('id').eq('project_id', assignment.project_id).eq('user_id', user.id).maybeSingle()
-      if (lookupError) throw lookupError
-      if (!existing) {
-        const { error: memberError } = await supabase.from('project_members').insert({ project_id: assignment.project_id, user_id: user.id, role: assignment.role, is_active: true })
-        if (memberError) throw memberError
-      }
-      const { error: activeError } = await supabase.from('profiles').update({ is_active: true }).eq('id', user.id)
-      if (activeError) throw activeError
+      const { data, error: approvalError } = await supabase.functions.invoke('admin-approve-user', {
+        body: { user_id: user.id, project_id: assignment.project_id, role: assignment.role }
+      })
+      if (approvalError) throw new Error(approvalError.message || 'Approval request failed.')
+      if (data?.error) throw new Error(data.error)
       setUserNotice(`${user.full_name} approved and assigned to project.`)
       await loadWorkspace(sessionUser)
     } catch (err) { setUserError(err.message || 'Approval nahi ho paya.') }
