@@ -14,6 +14,20 @@ const navGroups = [
 ]
 const departments = ['Structure', 'Pressure Part', 'Non Pressure Part', 'Rotary Part', 'Bunker', 'LP Piping', 'Trim Piping']
 
+const operationalModules = {
+ 'Project Planning': { key:'planning', heading:'Project Planning & Targets', description:'Project activities, milestones, planned dates and budget tracking.', fields:[['activity','Activity / Milestone','text'],['department','Department','select'],['start_date','Planned Start','date'],['end_date','Planned Finish','date'],['target','Target / Scope','text'],['budget','Budget (₹)','number']] },
+ 'Drawing Register': { key:'drawings', heading:'Drawing Register', description:'Drawing number, revision, department and drawing document link.', fields:[['drawing_no','Drawing Number','text'],['revision','Revision','text'],['department','Department','select'],['discipline','Drawing Type','text'],['file_url','File URL / Storage Link','url'],['remarks','Remarks','text']] },
+ 'Manpower & Attendance': { key:'manpower', heading:'Manpower & Attendance', description:'Daily manpower deployment, trade-wise strength and attendance.', fields:[['employee_name','Worker / Employee Name','text'],['trade','Trade / Category','text'],['attendance','Attendance','select-attendance'],['shift','Shift','text'],['hours','Working Hours','number'],['remarks','Remarks','text']] },
+ 'Material Management': { key:'materials', heading:'Material Management', description:'Material receipt, issue, balance and vendor tracking.', fields:[['item_name','Material / Item Name','text'],['item_code','Item Code','text'],['store_location','Store / Location','text'],['vendor','Vendor Name','text'],['movement','Movement Type','select-movement'],['remarks','Remarks','text']] },
+ 'Equipment & Machinery': { key:'equipment', heading:'Equipment & Machinery', description:'Equipment deployment, operating hours and maintenance status.', fields:[['equipment_name','Equipment Name','text'],['equipment_no','Equipment ID / Number','text'],['operator','Operator','text'],['working_hours','Working Hours','number'],['condition','Condition','select-condition'],['maintenance_due','Next Maintenance','date']] },
+ 'Quality Control': { key:'quality', heading:'Quality Control & Inspection', description:'Inspection requests, test results, observations and closure.', fields:[['inspection_no','Inspection / ITP No.','text'],['activity','Activity / Area','text'],['inspection_type','Inspection Type','text'],['result','Result','select-result'],['inspector','Inspector','text'],['remarks','Observation / Remarks','text']] },
+ 'Safety Management': { key:'safety', heading:'Safety Management', description:'Safety observations, toolbox talks, incidents and corrective actions.', fields:[['safety_ref','Observation / Incident No.','text'],['category','Category','text'],['severity','Severity','select-severity'],['reported_by','Reported By','text'],['corrective_action','Corrective Action','text'],['closed_date','Closure Date','date']] },
+ 'Vendor Billing': { key:'vendor_billing', heading:'Vendor Billing & Payments', description:'Vendor RA bills, certified amounts, deductions and payment status.', fields:[['vendor_name','Vendor / Agency','text'],['bill_period','Bill Period','text'],['bill_type','Bill Type','text'],['gross_amount','Gross Amount (₹)','number'],['deductions','Deductions (₹)','number'],['passed_amount','Passed Amount (₹)','number'],['paid_amount','Paid Amount (₹)','number']] },
+ 'Customer Billing': { key:'customer_billing', heading:'Customer Billing & Receipts', description:'Customer RA bills, submitted value, certified value and receipts.', fields:[['customer_name','Customer / Client','text'],['bill_period','Bill Period','text'],['bill_type','Bill Type','text'],['submitted_amount','Submitted Amount (₹)','number'],['certified_amount','Certified Amount (₹)','number'],['received_amount','Received Amount (₹)','number'],['gst_amount','GST Amount (₹)','number']] }
+}
+const departmentOptions = ['Structure','Pressure Part','Non Pressure Part','Rotary Part','Bunker','LP Piping','Trim Piping']
+
+
 function Login({ onLogin }) {
   const [loginType, setLoginType] = useState('employee')
   const [mode, setMode] = useState('login')
@@ -162,6 +176,74 @@ function DPRModule({ projectId, projects, profile, userId }) {
   </div>
 }
 
+
+function OperationsModule({ label, projectId, projects, profile, userId }) {
+ const config = operationalModules[label]
+ const [records,setRecords] = useState([])
+ const [form,setForm] = useState({record_date:new Date().toLocaleDateString('en-CA'),status:'open'})
+ const [editing,setEditing] = useState(null)
+ const [error,setError] = useState('')
+ const [notice,setNotice] = useState('')
+ const [busy,setBusy] = useState(false)
+ const [loading,setLoading] = useState(false)
+ const [filter,setFilter] = useState('')
+ const admin = profile.global_role==='super_admin'
+ const project = projects.find(p=>p.id===projectId)
+ const isReport = label==='Reports & Analytics'
+ async function load() {
+  if(!projectId || projectId==='all'){setRecords([]);return}
+  setLoading(true);setError('')
+  let q=supabase.from('project_records').select('*').eq('project_id',projectId).order('record_date',{ascending:false}).limit(1000)
+  if(!isReport) q=q.eq('module_key',config.key)
+  const {data,error:e}=await q
+  if(e)setError(e.message);else setRecords(data||[])
+  setLoading(false)
+ }
+ useEffect(()=>{load()},[projectId,label])
+ function reset(){setForm({record_date:new Date().toLocaleDateString('en-CA'),status:'open',details:{}});setEditing(null)}
+ function edit(r){setEditing(r.id);setForm({title:r.title,reference_no:r.reference_no||'',record_date:r.record_date,status:r.status,amount:r.amount??'',quantity:r.quantity??'',unit:r.unit||'',details:r.details||{}});window.scrollTo({top:0,behavior:'smooth'})}
+ function setDetail(k,v){setForm(x=>({...x,details:{...(x.details||{}),[k]:v}}))}
+ async function save(e){
+  e.preventDefault();if(!projectId||projectId==='all')return setError('Pehle ek project select karein.')
+  setBusy(true);setError('');setNotice('')
+  const detailTitle=form.details?.activity||form.details?.item_name||form.details?.drawing_no||form.details?.employee_name||form.details?.equipment_name||form.details?.vendor_name||form.details?.customer_name||form.details?.inspection_no||form.details?.safety_ref||label
+  const payload={project_id:projectId,module_key:config.key,title:form.title||detailTitle,reference_no:form.reference_no||null,record_date:form.record_date||new Date().toLocaleDateString('en-CA'),amount:form.amount===''||form.amount===undefined?null:Number(form.amount),quantity:form.quantity===''||form.quantity===undefined?null:Number(form.quantity),unit:form.unit||null,status:form.status||'open',details:form.details||{},created_by:userId}
+  const result=editing?await supabase.from('project_records').update(payload).eq('id',editing):await supabase.from('project_records').insert(payload)
+  if(result.error)setError(result.error.message);else{setNotice(editing?'Record update ho gaya.':'Record save ho gaya.');reset();await load()}
+  setBusy(false)
+ }
+ async function remove(r){if(!window.confirm('Is record ko delete karna hai?'))return;const {error:e}=await supabase.from('project_records').delete().eq('id',r.id);if(e)setError(e.message);else{setNotice('Record delete ho gaya.');load()}}
+ function exportCsv(){
+  const rows=records.map(r=>({Date:r.record_date,Title:r.title,Reference:r.reference_no,Amount:r.amount,Quantity:r.quantity,Status:r.status,...r.details}))
+  const keys=[...new Set(rows.flatMap(x=>Object.keys(x)))]
+  const csv=[keys.join(','),...rows.map(x=>keys.map(k=>'"'+String(x[k]??'').replaceAll('"','""')+'"').join(','))].join('\n')
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download=label.replaceAll(' ','_')+'.csv';a.click();URL.revokeObjectURL(url)
+ }
+ const filtered=records.filter(r=>(r.title+' '+(r.reference_no||'')+' '+r.status+' '+JSON.stringify(r.details)).toLowerCase().includes(filter.toLowerCase()))
+ const totalAmount=records.reduce((a,r)=>a+Number(r.amount||0),0)
+ const input=(key,name,type='text')=><label>{name}<input type={type} step={type==='number'?'0.01':undefined} value={form.details?.[key]??''} onChange={e=>setDetail(key,e.target.value)}/></label>
+ const special=(key,name,opts)=><label>{name}<select value={form.details?.[key]||''} onChange={e=>setDetail(key,e.target.value)}><option value="">Select</option>{opts.map(o=><option key={o}>{o}</option>)}</select></label>
+ if(isReport)return <><div className="welcome-row"><div><div className="eyebrow"><span/> MANAGEMENT REPORTING</div><h1>Reports & Analytics</h1><p className="subheading">{project?.name||'Select a project'} · Consolidated module summary</p></div><button className="gold-btn" onClick={exportCsv}>Export CSV</button></div>{projectId==='all'?<div className="empty-state"><b>Project select karein</b><span>Reports ek project ke data par banengi.</span></div>:<><div className="stats-grid"><div className="stat-card"><div className="stat-top"><span>Total Records</span></div><div className="stat-value">{records.length}</div></div><div className="stat-card"><div className="stat-top"><span>Financial Entries</span></div><div className="stat-value">₹{totalAmount.toLocaleString('en-IN')}</div></div><div className="stat-card"><div className="stat-top"><span>Open Items</span></div><div className="stat-value">{records.filter(r=>!['closed','paid','approved','completed'].includes(r.status)).length}</div></div></div><div className="user-table-wrap"><table className="user-table"><thead><tr><th>Module</th><th>Records</th><th>Amount (₹)</th><th>Open</th></tr></thead><tbody>{Object.values(operationalModules).map(m=>{const a=records.filter(r=>r.module_key===m.key);return <tr key={m.key}><td>{m.heading}</td><td>{a.length}</td><td>{a.reduce((n,r)=>n+Number(r.amount||0),0).toLocaleString('en-IN')}</td><td>{a.filter(r=>!['closed','paid','approved','completed'].includes(r.status)).length}</td></tr>})}</tbody></table></div></>}</>
+ return <div className="operations-module">
+  <div className="welcome-row"><div><div className="eyebrow"><span/> PROJECT OPERATIONS</div><h1>{config.heading}</h1><p className="subheading">{project?.project_code||'No project'} · {config.description}</p></div><div className="welcome-actions"><button className="gold-btn" onClick={exportCsv}>Export CSV</button><button className="cancel-btn" onClick={()=>window.print()}>Print</button></div></div>
+  {notice&&<div className="user-success"><CheckCircle2 size={16}/>{notice}</div>}{error&&<div className="form-error">{error}</div>}
+  {projectId==='all'?<div className="empty-state"><Building2 size={25}/><b>Project select karein</b><span>Upar project selector se ek project choose karein.</span></div>:<>
+   <form className="panel dpr-form" onSubmit={save}><div className="panel-head"><div><h2>{editing?'Edit Record':'Add New Record'}</h2><p>Example: fields mein sample details bharein, phir Save Record karein.</p></div><span className="count-pill">PROJECT RECORD</span></div>
+    <div className="form-grid dpr-fields">
+     <label>Record Date *<input type="date" required value={form.record_date||''} onChange={e=>setForm(x=>({...x,record_date:e.target.value}))}/></label>
+     <label>Record Title *<input required value={form.title||''} onChange={e=>setForm(x=>({...x,title:e.target.value}))} placeholder="Enter title / main description"/></label>
+     <label>Reference No.<input value={form.reference_no||''} onChange={e=>setForm(x=>({...x,reference_no:e.target.value}))} placeholder="e.g. RA-01 / DWG-001"/></label>
+     {config.fields.map(([key,name,type])=>type==='select'?special(key,name,departmentOptions):type==='select-attendance'?special(key,name,['Present','Absent','Half Day','Weekly Off','Leave']):type==='select-movement'?special(key,name,['Receipt','Issue','Return','Transfer']):type==='select-condition'?special(key,name,['Working','Under Maintenance','Breakdown','Standby']):type==='select-result'?special(key,name,['Accepted','Rejected','Conditional','Pending']):type==='select-severity'?special(key,name,['Low','Medium','High','Critical']):input(key,name,type))}
+     <label>Status<select value={form.status||'open'} onChange={e=>setForm(x=>({...x,status:e.target.value}))}><option value="open">Open</option><option value="in_progress">In Progress</option><option value="submitted">Submitted</option><option value="approved">Approved</option><option value="completed">Completed</option><option value="closed">Closed</option><option value="paid">Paid</option></select></label>
+     {['Vendor Billing','Customer Billing'].includes(label)&&<><label>Bill Amount (₹)<input type="number" min="0" step="0.01" value={form.amount??''} onChange={e=>setForm(x=>({...x,amount:e.target.value}))}/></label><label>Quantity<input type="number" min="0" step="0.001" value={form.quantity??''} onChange={e=>setForm(x=>({...x,quantity:e.target.value}))}/></label><label>Unit<input value={form.unit||''} onChange={e=>setForm(x=>({...x,unit:e.target.value}))}/></label></>}
+    </div><div className="modal-actions"><button type="button" className="cancel-btn" onClick={reset}>Clear</button><button className="gold-btn" disabled={busy}>{busy?'Saving…':editing?'Update Record':'Save Record'}</button></div>
+   </form>
+   <div className="dpr-toolbar"><label>Search <input value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Search records..." /></label><div className="dpr-summary"><span>{records.length} Records</span><span>₹{totalAmount.toLocaleString('en-IN')}</span></div></div>
+   <div className="user-table-wrap"><table className="user-table"><thead><tr><th>Date</th><th>Title / Ref</th><th>Details</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead><tbody>{filtered.map(r=><tr key={r.id}><td>{r.record_date}</td><td><b>{r.title}</b><small>{r.reference_no||''}</small></td><td>{Object.entries(r.details||{}).map(([k,v])=><div key={k}><small>{k.replaceAll('_',' ')}: {String(v)}</small></div>)}</td><td>{r.amount?'₹'+Number(r.amount).toLocaleString('en-IN'):'—'}</td><td><span className={['approved','paid','completed','closed'].includes(r.status)?'user-active':'user-inactive'}>{r.status}</span></td><td><div className="dpr-actions"><button onClick={()=>edit(r)}>Edit</button>{admin&&<button onClick={()=>remove(r)}>Delete</button>}</div></td></tr>)}</tbody></table>{loading?<div className="empty-inline">Loading records…</div>:filtered.length===0?<div className="empty-inline">Abhi koi record nahi hai. Upar form se entry add karein.</div>:null}</div>
+  </>}
+ </div>
+}
+
 function App() {
   const [sessionUser, setSessionUser] = useState(null)
   const [profile, setProfile] = useState(null)
@@ -284,7 +366,7 @@ function App() {
     <main className="main">
       <header className="topbar"><div className="top-left"><button className="menu-btn" onClick={()=>setSidebarOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div></div><div className="top-actions"><label className="searchbox"><Search size={16}/><input placeholder="Search projects…" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="profile"><span className="avatar">{(profile.full_name || 'A').slice(0,1).toUpperCase()}</span><span className="profile-copy"><b>{profile.full_name}</b><small>{profile.global_role === 'super_admin' ? 'Super Admin' : 'Employee'}</small></span><button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={17}/></button></div></div></header>
       <div className="content">
-        {active === 'DPR Management' ? <DPRModule projectId={projectId} projects={projects} profile={profile} userId={sessionUser.id}/> : active === 'Admin & User Management' && profile.global_role === 'super_admin' ? <>
+        {active === 'DPR Management' ? <DPRModule projectId={projectId} projects={projects} profile={profile} userId={sessionUser.id}/> : (operationalModules[active] || active === 'Reports & Analytics') ? <OperationsModule label={active} projectId={projectId} projects={projects} profile={profile} userId={sessionUser.id}/> : active === 'Admin & User Management' && profile.global_role === 'super_admin' ? <>
           {userNotice && <div className="user-success"><CheckCircle2 size={16}/>{userNotice}</div>}
           <div className="welcome-row"><div><div className="eyebrow"><span/> ADMINISTRATION</div><h1>User Management</h1><p className="subheading">Review self-registered employees, approve them and assign project access.</p></div><div className="welcome-actions"><button className="gold-btn" onClick={()=>{setUserError('');setUserNotice('');setShowUserCreate(true)}}><Plus size={16}/> New User</button></div></div>
           {userError && <div className="form-error">{userError}</div>}
