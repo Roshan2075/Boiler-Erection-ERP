@@ -16,18 +16,40 @@ const departments = ['Structure', 'Pressure Part', 'Non Pressure Part', 'Rotary 
 
 function Login({ onLogin }) {
   const [loginType, setLoginType] = useState('employee')
+  const [mode, setMode] = useState('login')
+  const [fullName, setFullName] = useState('')
+  const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
   async function submit(e) {
-    e.preventDefault(); setBusy(true); setError('')
+    e.preventDefault(); setBusy(true); setError(''); setNotice('')
+    if (mode === 'register') {
+      if (password.length < 8) { setBusy(false); return setError('Password kam se kam 8 characters ka hona chahiye.') }
+      if (password !== confirmPassword) { setBusy(false); return setError('Password aur Confirm Password match nahi karte.') }
+      const { data, error: signupError } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { data: { full_name: fullName.trim(), phone: phone.trim() } }
+      })
+      if (signupError) { setBusy(false); return setError(signupError.message || 'Registration nahi ho paya.') }
+      if (data.session) await supabase.auth.signOut()
+      setBusy(false)
+      setPassword(''); setConfirmPassword('')
+      setNotice('Registration submit ho gaya. Email verification (agar enabled hai) complete karein. Admin approval aur project assignment ke baad hi login kar paayenge.')
+      setMode('login')
+      return
+    }
     const { data, error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
     if (authError) { setBusy(false); return setError('Login ID ya password sahi nahi hai.') }
     const { data: profile, error: profileError } = await supabase.from('profiles').select('global_role,is_active').eq('id', data.user.id).single()
     if (profileError || !profile || !profile.is_active) {
       await supabase.auth.signOut(); setBusy(false)
-      return setError('Account active nahi hai. Administrator se sampark karein.')
+      return setError('Account abhi Admin approval ka intezar kar raha hai.')
     }
     if (loginType === 'admin' && profile.global_role !== 'super_admin') {
       await supabase.auth.signOut(); setBusy(false)
@@ -42,14 +64,20 @@ function Login({ onLogin }) {
   }
   return <div className="login-screen"><form className="login-card" onSubmit={submit}>
     <div className="login-brand"><span><Blocks size={26}/></span><div><b>PE ERECTORS</b><small>BOILER ERECTION ERP</small></div></div>
-    <div className="login-kicker">SECURE PROJECT WORKSPACE</div><h1>Welcome back</h1><p>Apne account se login karein.</p>
-    <div className="login-type-switch"><button type="button" className={loginType==='admin'?'selected':''} onClick={()=>{setLoginType('admin');setError('')}}>Admin Login</button><button type="button" className={loginType==='employee'?'selected':''} onClick={()=>{setLoginType('employee');setError('')}}>New User / Employee Login</button></div>
-    <label>Login ID (Email)<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com"/></label>
-    <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password"/></label>
+    <div className="login-kicker">SECURE PROJECT WORKSPACE</div><h1>{mode==='register'?'Create Employee Account':'Welcome back'}</h1><p>{mode==='register'?'Apna account khud banayein. Admin approval zaroori hai.':'Apne account se login karein.'}</p>
+    {mode==='login' ? <div className="login-type-switch"><button type="button" className={loginType==='admin'?'selected':''} onClick={()=>{setLoginType('admin');setError('');setNotice('')}}>Admin Login</button><button type="button" className={loginType==='employee'?'selected':''} onClick={()=>{setLoginType('employee');setError('');setNotice('')}}>Employee Login</button></div> : <>
+      <label>Full Name *<input required autoComplete="name" value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Your full name"/></label>
+      <label>Mobile Number<input type="tel" autoComplete="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Mobile number"/></label>
+    </>}
+    <label>Email / Login ID *<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com"/></label>
+    <label>Password *<input type="password" autoComplete={mode==='register'?'new-password':'current-password'} minLength={8} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password"/></label>
+    {mode==='register' && <label>Confirm Password *<input type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} placeholder="Re-enter your password"/></label>}
     {error && <div className="form-error">{error}</div>}
+    {notice && <div className="user-success"><CheckCircle2 size={16}/>{notice}</div>}
     {!isSupabaseConfigured && <div className="form-error">Supabase connection is not configured. Add the publishable key in deployment environment.</div>}
-    <button className="gold-btn login-submit" disabled={busy || !isSupabaseConfigured}>{busy ? 'Signing in…' : loginType==='admin' ? 'Admin Sign In' : 'Employee Sign In'}</button>
-    <small className="login-foot"><ShieldCheck size={13}/> Employee login ID aur password Admin invite ke baad milega.</small>
+    <button className="gold-btn login-submit" disabled={busy || !isSupabaseConfigured}>{busy ? 'Please wait…' : mode==='register' ? 'Create Account' : loginType==='admin' ? 'Admin Sign In' : 'Employee Sign In'}</button>
+    <button type="button" className="auth-mode-btn" onClick={()=>{setMode(mode==='register'?'login':'register');setError('');setNotice('')}}>{mode==='register'?'Already registered? Login':'New employee? Create account'}</button>
+    <small className="login-foot"><ShieldCheck size={13}/> New accounts need Admin approval and project assignment.</small>
   </form></div>
 }
 
@@ -70,7 +98,8 @@ function App() {
   const [creatingUser, setCreatingUser] = useState(false)
   const [userNotice, setUserNotice] = useState('')
   const [userError, setUserError] = useState('')
-  const [userForm, setUserForm] = useState({ full_name: '', email: '', employee_code: '', phone: '', project_id: '', role: 'engineer' })
+  const [userAssignments, setUserAssignments] = useState({})
+  const [userForm, setUserForm] = useState({ full_name: '', email: '', phone: '', project_id: '', role: 'engineer' })
   const [creating, setCreating] = useState(false)
   const [form, setForm] = useState({ project_code: '', name: '', client_name: '', site_location: '', capacity_mw: '' })
 
@@ -87,7 +116,7 @@ function App() {
       supabase.from('profiles').select('id,full_name,global_role,is_active').eq('id', user.id).single(),
       supabase.from('projects').select('id,project_code,name,client_name,site_location,capacity_mw,status,planned_end_date').order('created_at', { ascending: false }),
       supabase.from('approval_requests').select('id,module_key,status,submitted_at,project_id').in('status', ['pending','under_review']).order('submitted_at', { ascending: false }).limit(8),
-      supabase.from('profiles').select('id,full_name,employee_code,phone,is_active,global_role,created_at').order('created_at', { ascending: false })
+      supabase.from('profiles').select('id,full_name,phone,is_active,global_role,created_at').order('created_at', { ascending: false })
     ])
     if (p.error) setError('Profile access: ' + p.error.message)
     else if (!p.data.is_active) { await supabase.auth.signOut(); setError('This account is inactive. Contact your administrator.'); setLoading(false); return }
@@ -131,11 +160,29 @@ function App() {
       if (inviteError) throw new Error(inviteError.message || 'User invitation failed.')
       if (data?.error) throw new Error(data.error)
       setUserNotice(`Invitation sent to ${userForm.email}. User must accept the email invitation to set a password.`)
-      setUserForm({ full_name: '', email: '', employee_code: '', phone: '', project_id: '', role: 'engineer' })
+      setUserForm({ full_name: '', email: '', phone: '', project_id: '', role: 'engineer' })
       setShowUserCreate(false)
       await loadWorkspace(sessionUser)
     } catch (err) { setUserError(err.message || 'User create nahi ho paya.') }
     finally { setCreatingUser(false) }
+  }
+
+  async function approveUser(user) {
+    const assignment = userAssignments[user.id] || { project_id: projects[0]?.id || '', role: 'engineer' }
+    if (!assignment.project_id) { setUserError('Pehle project create karein, phir employee approve karein.'); return }
+    setUserError(''); setUserNotice('')
+    try {
+      const { data: existing, error: lookupError } = await supabase.from('project_members').select('id').eq('project_id', assignment.project_id).eq('user_id', user.id).maybeSingle()
+      if (lookupError) throw lookupError
+      if (!existing) {
+        const { error: memberError } = await supabase.from('project_members').insert({ project_id: assignment.project_id, user_id: user.id, role: assignment.role, is_active: true })
+        if (memberError) throw memberError
+      }
+      const { error: activeError } = await supabase.from('profiles').update({ is_active: true }).eq('id', user.id)
+      if (activeError) throw activeError
+      setUserNotice(`${user.full_name} approved and assigned to project.`)
+      await loadWorkspace(sessionUser)
+    } catch (err) { setUserError(err.message || 'Approval nahi ho paya.') }
   }
 
   const selectedProjects = useMemo(() => projectId === 'all' ? projects : projects.filter(p => p.id === projectId), [projects, projectId])
@@ -161,10 +208,10 @@ function App() {
       <div className="content">
         {active === 'Admin & User Management' && profile.global_role === 'super_admin' ? <>
           {userNotice && <div className="user-success"><CheckCircle2 size={16}/>{userNotice}</div>}
-          <div className="welcome-row"><div><div className="eyebrow"><span/> ADMINISTRATION</div><h1>User Management</h1><p className="subheading">Invite employees and assign their project access and role.</p></div><div className="welcome-actions"><button className="gold-btn" onClick={()=>{setUserError('');setUserNotice('');setShowUserCreate(true)}}><Plus size={16}/> New User</button></div></div>
+          <div className="welcome-row"><div><div className="eyebrow"><span/> ADMINISTRATION</div><h1>User Management</h1><p className="subheading">Review self-registered employees, approve them and assign project access.</p></div><div className="welcome-actions"><button className="gold-btn" onClick={()=>{setUserError('');setUserNotice('');setShowUserCreate(true)}}><Plus size={16}/> New User</button></div></div>
           {userError && <div className="form-error">{userError}</div>}
-          <div className="section-line"><span>EMPLOYEE DIRECTORY</span><small>{users.length} user(s)</small></div>
-          <div className="user-table-wrap"><table className="user-table"><thead><tr><th>Employee</th><th>Employee Code</th><th>Access</th><th>Status</th><th>Joined</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td><b>{u.full_name}</b><small>{u.phone || 'Phone not added'}</small></td><td>{u.employee_code || '—'}</td><td>{u.global_role === 'super_admin' ? 'Super Admin' : 'Project-based'}</td><td><span className={u.is_active?'user-active':'user-inactive'}>{u.is_active?'Active':'Inactive'}</span></td><td>{new Date(u.created_at).toLocaleDateString()}</td></tr>)}</tbody></table>{users.length===0 && <div className="empty-inline">No employees have been added yet.</div>}</div>
+          <div className="section-line"><span>EMPLOYEE DIRECTORY & APPROVALS</span><small>{users.length} account(s)</small></div>
+          <div className="user-table-wrap"><table className="user-table"><thead><tr><th>Employee</th><th>Access</th><th>Status</th><th>Joined</th><th>Approval / Project</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td><b>{u.full_name}</b><small>{u.phone || 'Phone not added'}</small></td><td>{u.global_role === 'super_admin' ? 'Super Admin' : 'Employee'}</td><td><span className={u.is_active?'user-active':'user-inactive'}>{u.is_active?'Active':'Pending approval'}</span></td><td>{new Date(u.created_at).toLocaleDateString()}</td><td>{u.global_role!=='super_admin' && !u.is_active ? <div className="approval-controls"><select value={(userAssignments[u.id]?.project_id) || projects[0]?.id || ''} onChange={e=>setUserAssignments({...userAssignments,[u.id]:{...(userAssignments[u.id]||{role:'engineer'}),project_id:e.target.value}})}><option value="">Select project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.project_code} · {p.name}</option>)}</select><select value={userAssignments[u.id]?.role || 'engineer'} onChange={e=>setUserAssignments({...userAssignments,[u.id]:{...(userAssignments[u.id]||{project_id:projects[0]?.id||''}),role:e.target.value}})}><option value="engineer">Engineer</option><option value="viewer">Viewer</option><option value="admin">Project Admin</option></select><button className="gold-btn" disabled={!projects.length} onClick={()=>approveUser(u)}>Approve</button></div> : '—'}</td></tr>)}</tbody></table>{users.length===0 && <div className="empty-inline">No employee accounts registered yet.</div>}</div>
         </> : <>
         {error && <div className="setup-notice"><span className="notice-icon">!</span><div><b>Workspace notice</b><p>{error}</p></div></div>}
         <div className="welcome-row"><div><div className="eyebrow"><span/> PROJECT CONTROL CENTRE</div><h1>{active==='Overview'?'Master Dashboard':active}</h1><p className="subheading">Welcome, {profile.full_name}. Live data from your ERP workspace.</p></div><div className="welcome-actions"><label className="select-wrap"><Building2 size={16}/><select value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="all">All Projects</option>{projects.map(p=><option key={p.id} value={p.id}>{p.project_code} · {p.name}</option>)}</select><ChevronDown size={14}/></label>{profile.global_role==='super_admin' && <><button className="gold-btn" onClick={()=>{setUserError('');setUserNotice('');setShowUserCreate(true)}}><Users size={16}/> New User</button><button className="gold-btn" onClick={()=>setShowCreate(true)}><Plus size={16}/> New Project</button></>}</div></div>
@@ -177,7 +224,7 @@ function App() {
         </>}
       </div>
     </main>
-    {showUserCreate && <div className="modal-backdrop"><form className="project-modal" onSubmit={createUser}><div className="modal-head"><div><b>Invite new employee</b><small>An invitation email will be sent so the employee can set their own password.</small></div><button type="button" className="icon-btn" onClick={()=>setShowUserCreate(false)}><X size={18}/></button></div><div className="form-grid"><label>Full name *<input required value={userForm.full_name} onChange={e=>setUserForm({...userForm,full_name:e.target.value})} placeholder="Employee name"/></label><label>Email address *<input required type="email" value={userForm.email} onChange={e=>setUserForm({...userForm,email:e.target.value.trim()})} placeholder="employee@company.com"/></label><label>Employee code<input value={userForm.employee_code} onChange={e=>setUserForm({...userForm,employee_code:e.target.value.toUpperCase()})} placeholder="PE-001"/></label><label>Phone<input value={userForm.phone} onChange={e=>setUserForm({...userForm,phone:e.target.value})} placeholder="Mobile number"/></label><label>Project *<select required value={userForm.project_id} onChange={e=>setUserForm({...userForm,project_id:e.target.value})}><option value="">Select project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.project_code} · {p.name}</option>)}</select></label><label>Project role *<select value={userForm.role} onChange={e=>setUserForm({...userForm,role:e.target.value})}><option value="engineer">Engineer</option><option value="viewer">Viewer</option><option value="admin">Project Admin</option></select></label></div><div className="modal-actions"><button type="button" className="cancel-btn" onClick={()=>setShowUserCreate(false)}>Cancel</button><button className="gold-btn" disabled={creatingUser || projects.length===0}>{creatingUser?'Sending invitation…':'Send invitation'}</button></div>{projects.length===0 && <p className="modal-hint">Create a project first, then assign the employee to it.</p>}</form></div>}
+    {showUserCreate && <div className="modal-backdrop"><form className="project-modal" onSubmit={createUser}><div className="modal-head"><div><b>Invite new employee</b><small>An invitation email will be sent so the employee can set their own password.</small></div><button type="button" className="icon-btn" onClick={()=>setShowUserCreate(false)}><X size={18}/></button></div><div className="form-grid"><label>Full name *<input required value={userForm.full_name} onChange={e=>setUserForm({...userForm,full_name:e.target.value})} placeholder="Employee name"/></label><label>Email address *<input required type="email" value={userForm.email} onChange={e=>setUserForm({...userForm,email:e.target.value.trim()})} placeholder="employee@company.com"/></label><label>Phone<input value={userForm.phone} onChange={e=>setUserForm({...userForm,phone:e.target.value})} placeholder="Mobile number"/></label><label>Project *<select required value={userForm.project_id} onChange={e=>setUserForm({...userForm,project_id:e.target.value})}><option value="">Select project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.project_code} · {p.name}</option>)}</select></label><label>Project role *<select value={userForm.role} onChange={e=>setUserForm({...userForm,role:e.target.value})}><option value="engineer">Engineer</option><option value="viewer">Viewer</option><option value="admin">Project Admin</option></select></label></div><div className="modal-actions"><button type="button" className="cancel-btn" onClick={()=>setShowUserCreate(false)}>Cancel</button><button className="gold-btn" disabled={creatingUser || projects.length===0}>{creatingUser?'Sending invitation…':'Send invitation'}</button></div>{projects.length===0 && <p className="modal-hint">Create a project first, then assign the employee to it.</p>}</form></div>}
     {showCreate && <div className="modal-backdrop"><form className="project-modal" onSubmit={createProject}><div className="modal-head"><div><b>Create project workspace</b><small>New project will be assigned to your Super Admin account.</small></div><button type="button" className="icon-btn" onClick={()=>setShowCreate(false)}><X size={18}/></button></div><div className="form-grid"><label>Project code *<input required value={form.project_code} onChange={e=>setForm({...form,project_code:e.target.value.toUpperCase()})} placeholder="e.g. LARA-U3"/></label><label>Project name *<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Boiler Unit 3"/></label><label>Client name<input value={form.client_name} onChange={e=>setForm({...form,client_name:e.target.value})} placeholder="NTPC / BHEL"/></label><label>Site location<input value={form.site_location} onChange={e=>setForm({...form,site_location:e.target.value})} placeholder="Lara, Chhattisgarh"/></label><label>Capacity (MW)<input type="number" min="0" step="0.01" value={form.capacity_mw} onChange={e=>setForm({...form,capacity_mw:e.target.value})} placeholder="800"/></label></div><div className="modal-actions"><button type="button" className="cancel-btn" onClick={()=>setShowCreate(false)}>Cancel</button><button className="gold-btn" disabled={creating}>{creating?'Creating…':'Create project'}</button></div></form></div>}
   </div>
 }
