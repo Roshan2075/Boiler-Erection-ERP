@@ -52,3 +52,8 @@
 .dpr-table{min-width:1450px}.dpr-actions{display:flex;gap:5px;flex-wrap:wrap}.dpr-actions button{border:1px solid #5a482b;background:#211b11;color:#d9bb78;border-radius:4px;padding:5px 7px;font-size:9px;white-space:nowrap}.dpr-actions button:hover{background:#3a2c17}
 @media(max-width:720px){.dpr-fields{grid-template-columns:1fr 1fr}.dpr-toolbar{align-items:flex-start;flex-direction:column}.dpr-summary{gap:5px}}
 @media(max-width:440px){.dpr-fields{grid-template-columns:1fr}}
+
+.operations-module .dpr-form{margin-top:18px}.operations-module .dpr-fields label{min-width:0}
+.operations-module .dpr-toolbar input{background:#15191d;border:1px solid #34383b;border-radius:6px;color:#eee;padding:8px;font-size:10px}
+.operations-module .dpr-table td{vertical-align:top}
+@media print{.sidebar,.topbar,.welcome-actions,.dpr-form,.dpr-actions,.dpr-toolbar{display:none!important}.main,.content{margin:0!important;padding:0!important;background:#fff!important;color:#111!important}.user-table-wrap{overflow:visible!important}.user-table{min-width:0!important;color:#111!important}.user-table th,.user-table td{color:#111!important;border:1px solid #999!important}}
