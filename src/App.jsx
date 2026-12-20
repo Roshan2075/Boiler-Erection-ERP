@@ -1,71 +1,138 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  Activity, ArrowDownRight, ArrowUpRight, Bell, Blocks, BookOpen,
-  Building2, CalendarDays, CheckCircle2, ChevronDown, ClipboardCheck,
-  ClipboardList, Clock3, FileText, Gauge, HardHat, LayoutDashboard,
-  Menu, Package, Search, ShieldCheck, Users, Wallet, X
+  Activity, ArrowUpRight, Bell, Blocks, Building2, CalendarDays, CheckCircle2,
+  ChevronDown, ClipboardCheck, ClipboardList, Clock3, FileText, Gauge, HardHat,
+  LayoutDashboard, LogOut, Menu, Package, Plus, Search, ShieldCheck, Users,
+  Wallet, X
 } from 'lucide-react'
-import { isSupabaseConfigured } from './lib/supabase'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
 
 const navGroups = [
-  { label: 'WORKSPACE', items: [
-    ['Overview', LayoutDashboard], ['Projects', Building2], ['DPR Management', ClipboardList],
-    ['Project Planning', CalendarDays], ['Drawing Register', FileText]
-  ]},
-  { label: 'SITE OPERATIONS', items: [
-    ['Manpower & Attendance', Users], ['Material Management', Package],
-    ['Equipment & Machinery', Gauge], ['Quality Control', ClipboardCheck], ['Safety Management', ShieldCheck]
-  ]},
-  { label: 'COMMERCIAL', items: [
-    ['Vendor Billing', Wallet], ['Customer Billing', BookOpen], ['Reports & Analytics', Activity]
-  ]},
+  { label: 'WORKSPACE', items: [['Overview', LayoutDashboard], ['Projects', Building2], ['DPR Management', ClipboardList], ['Project Planning', CalendarDays], ['Drawing Register', FileText]] },
+  { label: 'SITE OPERATIONS', items: [['Manpower & Attendance', Users], ['Material Management', Package], ['Equipment & Machinery', Gauge], ['Quality Control', ClipboardCheck], ['Safety Management', ShieldCheck]] },
+  { label: 'COMMERCIAL', items: [['Vendor Billing', Wallet], ['Customer Billing', ClipboardList], ['Reports & Analytics', Activity]] },
 ]
-const stats = [
-  { label: 'Active Projects', value: '04', note: 'Across all project sites', icon: Building2, trend: '+1 this month' },
-  { label: 'DPR Submitted', value: '128', note: 'This reporting month', icon: ClipboardList, trend: '+12.8%' },
-  { label: 'Pending Approvals', value: '18', note: 'Awaiting review', icon: Clock3, trend: 'Needs attention', alert: true },
-  { label: 'Workforce Today', value: '246', note: 'Across active sites', icon: Users, trend: '+8.2%' },
-]
-const approvals = [
-  { title: 'Daily Progress Report', project: '2×800 MW Boiler Unit 3', by: 'Site Engineer · Structure', date: '20 Dec 2026', status: 'Pending' },
-  { title: 'Vendor RA Bill · RA-018', project: 'Boiler Unit 3 · Lara', by: 'Accounts · P.E. Erectors', date: '20 Dec 2026', status: 'Under Review' },
-  { title: 'Drawing Revision · PP-042', project: 'Boiler Unit 4', by: 'Drawing Office', date: '19 Dec 2026', status: 'Pending' },
-]
-const activities = [
-  ['DPR submitted', 'Structure · PG 35 / MA 02', '12 min ago'],
-  ['Drawing uploaded', 'Pressure Part · Rev 03', '48 min ago'],
-  ['Attendance updated', 'Project Lara · Day shift', '1 hr ago'],
-  ['Bill sent for approval', 'Vendor RA-018', '2 hrs ago'],
-]
+const departments = ['Structure', 'Pressure Part', 'Non Pressure Part', 'Rotary Part', 'Bunker', 'LP Piping', 'Trim Piping']
+
+function Login({ onLogin }) {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(e) {
+    e.preventDefault(); setBusy(true); setError('')
+    const { data, error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    setBusy(false)
+    if (authError) return setError(authError.message)
+    onLogin(data.user)
+  }
+  return <div className="login-screen"><form className="login-card" onSubmit={submit}>
+    <div className="login-brand"><span><Blocks size={26}/></span><div><b>PE ERECTORS</b><small>BOILER ERECTION ERP</small></div></div>
+    <div className="login-kicker">SECURE PROJECT WORKSPACE</div><h1>Welcome back</h1><p>Sign in with your company account to continue.</p>
+    <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@company.com"/></label>
+    <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="Enter your password"/></label>
+    {error && <div className="form-error">{error}</div>}
+    {!isSupabaseConfigured && <div className="form-error">Supabase connection is not configured. Add the publishable key in deployment environment.</div>}
+    <button className="gold-btn login-submit" disabled={busy || !isSupabaseConfigured}>{busy ? 'Signing in…' : 'Sign in securely'}</button>
+    <small className="login-foot"><ShieldCheck size={13}/> Access is controlled by assigned company roles.</small>
+  </form></div>
+}
+
 function App() {
+  const [sessionUser, setSessionUser] = useState(null)
+  const [profile, setProfile] = useState(null)
+  const [projects, setProjects] = useState([])
+  const [approvals, setApprovals] = useState([])
   const [active, setActive] = useState('Overview')
+  const [projectId, setProjectId] = useState('all')
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [project, setProject] = useState('All Projects')
   const [search, setSearch] = useState('')
-  const [showProfile, setShowProfile] = useState(false)
-  const [showNotifications, setShowNotifications] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showCreate, setShowCreate] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [form, setForm] = useState({ project_code: '', name: '', client_name: '', site_location: '', capacity_mw: '' })
+
+  useEffect(() => {
+    if (!supabase) { setLoading(false); return }
+    supabase.auth.getSession().then(({ data }) => setSessionUser(data.session?.user ?? null)).finally(() => setLoading(false))
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => setSessionUser(session?.user ?? null))
+    return () => listener.subscription.unsubscribe()
+  }, [])
+
+  async function loadWorkspace(user) {
+    setLoading(true); setError('')
+    const [p, pr, ap] = await Promise.all([
+      supabase.from('profiles').select('id,full_name,global_role,is_active').eq('id', user.id).single(),
+      supabase.from('projects').select('id,project_code,name,client_name,site_location,capacity_mw,status,planned_end_date').order('created_at', { ascending: false }),
+      supabase.from('approval_requests').select('id,module_key,status,submitted_at,project_id').in('status', ['pending','under_review']).order('submitted_at', { ascending: false }).limit(8)
+    ])
+    if (p.error) setError('Profile access: ' + p.error.message)
+    else if (!p.data.is_active) { await supabase.auth.signOut(); setError('This account is inactive. Contact your administrator.'); setLoading(false); return }
+    setProfile(p.data || null)
+    setProjects(pr.data || [])
+    setApprovals(ap.data || [])
+    if (pr.error && !p.error) setError('Project access: ' + pr.error.message)
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    if (sessionUser && supabase) loadWorkspace(sessionUser)
+    else { setProfile(null); setProjects([]); setApprovals([]) }
+  }, [sessionUser?.id])
+
+  async function signOut() { await supabase.auth.signOut(); setSessionUser(null); setProfile(null) }
+
+  async function createProject(e) {
+    e.preventDefault(); setCreating(true); setError('')
+    try {
+      const { data: company, error: companyError } = await supabase.from('companies').select('id').limit(1).single()
+      if (companyError) throw companyError
+      const payload = { ...form, company_id: company.id, created_by: sessionUser.id, capacity_mw: form.capacity_mw ? Number(form.capacity_mw) : null }
+      const { data: project, error: projectError } = await supabase.from('projects').insert(payload).select().single()
+      if (projectError) throw projectError
+      const { error: memberError } = await supabase.from('project_members').insert({ project_id: project.id, user_id: sessionUser.id, role: 'admin', is_active: true })
+      if (memberError) throw memberError
+      const { error: deptError } = await supabase.from('project_departments').insert(departments.map(name => ({ project_id: project.id, name })))
+      if (deptError) throw deptError
+      setShowCreate(false); setForm({ project_code: '', name: '', client_name: '', site_location: '', capacity_mw: '' })
+      await loadWorkspace(sessionUser); setProjectId(project.id)
+    } catch (err) { setError(err.message || 'Project create nahi ho paya.') }
+    finally { setCreating(false) }
+  }
+
+  const selectedProjects = useMemo(() => projectId === 'all' ? projects : projects.filter(p => p.id === projectId), [projects, projectId])
+  const selectedApprovals = useMemo(() => projectId === 'all' ? approvals : approvals.filter(a => a.project_id === projectId), [approvals, projectId])
+  const activeProject = projects.find(p => p.id === projectId)
+  const filteredProjects = selectedProjects.filter(p => (p.name + ' ' + p.project_code + ' ' + (p.site_location || '')).toLowerCase().includes(search.toLowerCase()))
+
+  if (!isSupabaseConfigured) return <Login onLogin={setSessionUser}/>
+  if (loading && !sessionUser) return <div className="loading-screen">Loading secure workspace…</div>
+  if (!sessionUser) return <Login onLogin={setSessionUser}/>
+  if (loading || !profile) return <div className="loading-screen">{error || 'Loading your ERP permissions…'}</div>
 
   return <div className="app-shell">
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
-      <div className="brand"><div className="brand-mark"><Blocks size={22}/></div><div><b>PE ERECTORS</b><span>PROJECT SYSTEMS</span></div><button className="mobile-close" onClick={() => setSidebarOpen(false)}><X size={18}/></button></div>
+      <div className="brand"><div className="brand-mark"><Blocks size={22}/></div><div><b>PE ERECTORS</b><span>PROJECT SYSTEMS</span></div><button className="mobile-close" onClick={()=>setSidebarOpen(false)}><X size={18}/></button></div>
       <div className="workspace-label">MANAGEMENT CONSOLE</div>
-      {navGroups.map(group => <div className="nav-group" key={group.label}><div className="nav-heading">{group.label}</div>{group.items.map(([label, Icon]) => <button key={label} className={`nav-link ${active === label ? 'active' : ''}`} onClick={() => { setActive(label); setSidebarOpen(false) }}><Icon size={17}/><span>{label}</span>{label === 'DPR Management' && <i className="nav-dot"/>}</button>)}</div>)}
-      <div className="sidebar-bottom"><div className="secure-card"><ShieldCheck size={17}/><div><b>Secure workspace</b><span>Role-based access enabled</span></div></div><button className="nav-link" onClick={() => setActive('Admin & User Management')}><Users size={17}/><span>Admin & User Management</span></button><div className="version">BOILER ERP <span>v0.1.0</span></div></div>
+      {navGroups.map(group=><div className="nav-group" key={group.label}><div className="nav-heading">{group.label}</div>{group.items.map(([label,Icon])=><button key={label} className={`nav-link ${active===label?'active':''}`} onClick={()=>{setActive(label);setSidebarOpen(false)}}><Icon size={17}/><span>{label}</span></button>)}</div>)}
+      <div className="sidebar-bottom"><div className="secure-card"><ShieldCheck size={17}/><div><b>Secure workspace</b><span>Role-based access enabled</span></div></div><button className={`nav-link ${active==='Admin & User Management'?'active':''}`} onClick={()=>setActive('Admin & User Management')}><Users size={17}/><span>Admin & User Management</span></button><div className="version">BOILER ERP <span>v0.2.0</span></div></div>
     </aside>
-    {sidebarOpen && <button className="scrim" onClick={() => setSidebarOpen(false)} aria-label="Close menu"/>}
+    {sidebarOpen && <button className="scrim" onClick={()=>setSidebarOpen(false)} aria-label="Close menu"/>}
     <main className="main">
-      <header className="topbar"><div className="top-left"><button className="menu-btn" onClick={() => setSidebarOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div></div><div className="top-actions"><label className="searchbox"><Search size={16}/><input placeholder="Search anything..." value={search} onChange={e => setSearch(e.target.value)}/><kbd>⌘ K</kbd></label><div className="relative"><button className="icon-btn" onClick={() => setShowNotifications(!showNotifications)}><Bell size={18}/><i/></button>{showNotifications && <div className="popover"><b>Notifications</b><p>18 items are waiting for approval.</p><small>Latest update · Just now</small></div>}</div><div className="relative"><button className="profile" onClick={() => setShowProfile(!showProfile)}><span className="avatar">AD</span><span className="profile-copy"><b>Administrator</b><small>Super Admin</small></span><ChevronDown size={15}/></button>{showProfile && <div className="popover profile-pop"><b>Administrator</b><p>Super Admin access</p><small>Account settings will be connected with Supabase Auth.</small></div>}</div></div></header>
+      <header className="topbar"><div className="top-left"><button className="menu-btn" onClick={()=>setSidebarOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div></div><div className="top-actions"><label className="searchbox"><Search size={16}/><input placeholder="Search projects…" value={search} onChange={e=>setSearch(e.target.value)}/></label><div className="profile"><span className="avatar">{(profile.full_name || 'A').slice(0,1).toUpperCase()}</span><span className="profile-copy"><b>{profile.full_name}</b><small>{profile.global_role === 'super_admin' ? 'Super Admin' : 'Employee'}</small></span><button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={17}/></button></div></div></header>
       <div className="content">
-        <div className="welcome-row"><div><div className="eyebrow"><span/> PROJECT CONTROL CENTRE</div><h1>{active === 'Overview' ? 'Master Dashboard' : active}</h1><p className="subheading">Monitor construction progress, site operations and project performance.</p></div><div className="welcome-actions"><label className="select-wrap"><Building2 size={16}/><select value={project} onChange={e => setProject(e.target.value)}><option>All Projects</option><option>2×800 MW Boiler Unit 3</option><option>Boiler Unit 4</option><option>Boiler Unit 5</option></select><ChevronDown size={14}/></label><button className="gold-btn" onClick={() => setActive('DPR Management')}> <ClipboardList size={16}/> New DPR</button></div></div>
-        {!isSupabaseConfigured && <div className="setup-notice"><span className="notice-icon"><Activity size={17}/></span><div><b>Database connection pending</b><p>Add the Supabase publishable key to the deployment environment to enable live login and project data. Dashboard figures below are sample preview data.</p></div><span className="preview-tag">PREVIEW</span></div>}
-        <div className="section-line"><span>EXECUTIVE OVERVIEW</span><small>Last updated: 20 Dec 2026 · 12:30 PM</small></div>
-        <div className="stats-grid">{stats.map(({label,value,note,icon:Icon,trend,alert}) => <div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><div className="stat-icon"><Icon size={18}/></div></div><div className="stat-value">{value}</div><div className="stat-bottom"><span>{note}</span><em className={alert ? 'alert' : ''}>{alert ? <Clock3 size={12}/> : <ArrowUpRight size={12}/>} {trend}</em></div></div>)}</div>
-        <div className="section-line section-gap"><span>PROJECT PORTFOLIO</span><button className="text-btn" onClick={() => setActive('Projects')}>View all projects <ArrowUpRight size={14}/></button></div>
-        <div className="project-grid"><div className="project-card featured"><div className="project-top"><span className="project-icon"><HardHat size={19}/></span><span className="status-pill"><i/> ACTIVE</span></div><h3>2×800 MW Boiler Unit 3</h3><p>NTPC Lara · Stage II</p><div className="progress-meta"><span>Overall progress</span><b>68%</b></div><div className="progress"><i style={{width:'68%'}}/></div><div className="project-foot"><span><Users size={14}/> 86 workforce</span><span><CalendarDays size={14}/> Target · Mar 2027</span></div></div><div className="project-card"><div className="project-top"><span className="project-icon"><HardHat size={19}/></span><span className="status-pill"><i/> ACTIVE</span></div><h3>Boiler Unit 4</h3><p>Project Site · India</p><div className="progress-meta"><span>Overall progress</span><b>42%</b></div><div className="progress"><i style={{width:'42%'}}/></div><div className="project-foot"><span><Users size={14}/> 64 workforce</span><span><CalendarDays size={14}/> In progress</span></div></div><button className="add-project" onClick={() => setActive('Projects')}><span>+</span><b>Add new project</b><small>Create a project workspace</small></button></div>
-        <div className="lower-grid"><section className="panel"><div className="panel-head"><div><h2>Approval Centre</h2><p>Items requiring your attention</p></div><span className="count-pill">03 ITEMS</span></div><div className="approval-list">{approvals.map((item,i) => <div className="approval-row" key={i}><div className="approval-symbol"><ClipboardCheck size={17}/></div><div className="approval-info"><b>{item.title}</b><span>{item.project}</span><small>{item.by} · {item.date}</small></div><span className={`approval-status ${item.status === 'Pending' ? 'pending' : 'review'}`}>{item.status}</span></div>)}</div><button className="panel-link" onClick={() => setActive('Approval Centre')}>Open approval centre <ArrowUpRight size={14}/></button></section><section className="panel"><div className="panel-head"><div><h2>Recent Activity</h2><p>Latest updates across projects</p></div><button className="more-btn">•••</button></div><div className="activity-list">{activities.map(([title,desc,time],i) => <div className="activity-row" key={i}><span className="activity-mark"><CheckCircle2 size={15}/></span><div><b>{title}</b><span>{desc}</span></div><small>{time}</small></div>)}</div><button className="panel-link" onClick={() => setActive('Reports & Analytics')}>View activity log <ArrowUpRight size={14}/></button></section></div>
-        <footer><span>© 2026 P.E. Erectors Pvt. Ltd. · Boiler Erection ERP</span><span><ShieldCheck size={13}/> Secure project workspace</span></footer>
+        {error && <div className="setup-notice"><span className="notice-icon">!</span><div><b>Workspace notice</b><p>{error}</p></div></div>}
+        <div className="welcome-row"><div><div className="eyebrow"><span/> PROJECT CONTROL CENTRE</div><h1>{active==='Overview'?'Master Dashboard':active}</h1><p className="subheading">Welcome, {profile.full_name}. Live data from your ERP workspace.</p></div><div className="welcome-actions"><label className="select-wrap"><Building2 size={16}/><select value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="all">All Projects</option>{projects.map(p=><option key={p.id} value={p.id}>{p.project_code} · {p.name}</option>)}</select><ChevronDown size={14}/></label>{profile.global_role==='super_admin' && <button className="gold-btn" onClick={()=>setShowCreate(true)}><Plus size={16}/> New Project</button>}</div></div>
+        <div className="section-line"><span>LIVE EXECUTIVE OVERVIEW</span><small>{selectedProjects.length} project(s) in view</small></div>
+        <div className="stats-grid"><div className="stat-card"><div className="stat-top"><span>Projects in View</span><div className="stat-icon"><Building2 size={18}/></div></div><div className="stat-value">{selectedProjects.length}</div><div className="stat-bottom"><span>From project database</span></div></div><div className="stat-card"><div className="stat-top"><span>Active Projects</span><div className="stat-icon"><HardHat size={18}/></div></div><div className="stat-value">{selectedProjects.filter(p=>p.status==='active').length}</div><div className="stat-bottom"><span>Currently active</span></div></div><div className="stat-card"><div className="stat-top"><span>Pending Approvals</span><div className="stat-icon"><Clock3 size={18}/></div></div><div className="stat-value">{selectedApprovals.filter(a=>a.status==='pending').length}</div><div className="stat-bottom"><span>Awaiting action</span></div></div><div className="stat-card"><div className="stat-top"><span>Under Review</span><div className="stat-icon"><ClipboardCheck size={18}/></div></div><div className="stat-value">{selectedApprovals.filter(a=>a.status==='under_review').length}</div><div className="stat-bottom"><span>Currently being reviewed</span></div></div></div>
+        <div className="section-line section-gap"><span>PROJECT PORTFOLIO</span>{profile.global_role==='super_admin' && <button className="text-btn" onClick={()=>setShowCreate(true)}>Create project <ArrowUpRight size={14}/></button>}</div>
+        <div className="project-grid">{filteredProjects.map(p=><div className="project-card" key={p.id}><div className="project-top"><span className="project-icon"><HardHat size={19}/></span><span className="status-pill"><i/> {p.status.replace('_',' ').toUpperCase()}</span></div><h3>{p.name}</h3><p>{p.project_code} · {p.site_location || p.client_name || 'Project location not set'}</p><div className="project-foot"><span><Building2 size={14}/> {p.client_name || 'Client not set'}</span><span>{p.capacity_mw ? p.capacity_mw+' MW' : 'Capacity —'}</span></div><button className="panel-link" onClick={()=>{setProjectId(p.id);setActive('Overview')}}>Open project workspace <ArrowUpRight size={14}/></button></div>)}{filteredProjects.length===0 && <div className="empty-state"><Building2 size={25}/><b>No projects to display</b><span>{profile.global_role==='super_admin'?'Create the first project workspace to begin.':'You have not been assigned to a project yet.'}</span></div>}</div>
+        <div className="lower-grid"><section className="panel"><div className="panel-head"><div><h2>Approval Centre</h2><p>Live requests awaiting action</p></div><span className="count-pill">{selectedApprovals.length} ITEMS</span></div>{selectedApprovals.length ? selectedApprovals.map(a=><div className="approval-row" key={a.id}><div className="approval-symbol"><ClipboardCheck size={17}/></div><div className="approval-info"><b>{a.module_key.replaceAll('_',' ')}</b><span>{projects.find(p=>p.id===a.project_id)?.name || 'Project'}</span><small>{new Date(a.submitted_at).toLocaleString()}</small></div><span className="approval-status pending">{a.status.replace('_',' ')}</span></div>) : <div className="empty-inline">No pending approvals.</div>}</section><section className="panel"><div className="panel-head"><div><h2>ERP Modules</h2><p>Module access is being enabled in phases</p></div><span className="count-pill">14 MODULES</span></div><div className="module-note"><CheckCircle2 size={17}/><div><b>Secure login connected</b><span>Projects, profile and approval summary are now loaded from Supabase. Construction and billing modules will be connected next.</span></div></div><div className="module-note"><ShieldCheck size={17}/><div><b>Approval workflow foundation</b><span>Project membership and role-based database policies are in place.</span></div></div></section></div>
+        <footer><span>© 2026 P.E. Erectors Pvt. Ltd. · Boiler Erection ERP</span><span><ShieldCheck size={13}/> Authenticated workspace</span></footer>
       </div>
     </main>
+    {showCreate && <div className="modal-backdrop"><form className="project-modal" onSubmit={createProject}><div className="modal-head"><div><b>Create project workspace</b><small>New project will be assigned to your Super Admin account.</small></div><button type="button" className="icon-btn" onClick={()=>setShowCreate(false)}><X size={18}/></button></div><div className="form-grid"><label>Project code *<input required value={form.project_code} onChange={e=>setForm({...form,project_code:e.target.value.toUpperCase()})} placeholder="e.g. LARA-U3"/></label><label>Project name *<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Boiler Unit 3"/></label><label>Client name<input value={form.client_name} onChange={e=>setForm({...form,client_name:e.target.value})} placeholder="NTPC / BHEL"/></label><label>Site location<input value={form.site_location} onChange={e=>setForm({...form,site_location:e.target.value})} placeholder="Lara, Chhattisgarh"/></label><label>Capacity (MW)<input type="number" min="0" step="0.01" value={form.capacity_mw} onChange={e=>setForm({...form,capacity_mw:e.target.value})} placeholder="800"/></label></div><div className="modal-actions"><button type="button" className="cancel-btn" onClick={()=>setShowCreate(false)}>Cancel</button><button className="gold-btn" disabled={creating}>{creating?'Creating…':'Create project'}</button></div></form></div>}
   </div>
 }
 export default App
